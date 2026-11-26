@@ -8,10 +8,9 @@ local ollama = {}
 
 function ollama.parse(chunk, assistant_output)
   local success, err = pcall(function()
-    -- for /api/generate
-    -- assistant_output = chunk.response
-    -- for /v1/completions
-    assistant_output = chunk.choices[1].text
+    -- /api/generate returns { response = ... },
+    -- /v1/completions returns { choices = { { text = ... } } }
+    assistant_output = chunk.response or chunk.choices[1].text
   end)
 
   if success then
@@ -39,7 +38,16 @@ function ollama.request(opts)
     body["prompt"] = opts.prompt
     body["suffix"] = opts.suffix
   end
-  if opts.max_tokens then
+  if opts.url:match("/api/generate$") then
+    -- /api/generate ignores max_tokens and other OpenAI-style sampling
+    -- params; everything goes into the options object. Notably, ollama's
+    -- default temperature is 0.8 - far too hot for code completion.
+    body["options"] = {
+      num_predict = opts.max_tokens,
+      temperature = opts.temperature,
+      top_p = opts.top_p,
+    }
+  elseif opts.max_tokens then
     body["max_tokens"] = opts.max_tokens
   end
   if opts.keep_alive then
